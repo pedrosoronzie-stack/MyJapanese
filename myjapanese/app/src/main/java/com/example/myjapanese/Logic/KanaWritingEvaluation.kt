@@ -12,7 +12,8 @@ import com.example.myjapanese.Theme.AccentRose
 private fun KanaRecognitionResult.debugText(): String? {
     if (!BuildConfig.DEBUG) return null
     val c = candidates.take(3).joinToString { "${it.char} ${(it.probability * 100).toInt()}%" }
-    return "ML: $debugReason | $c | expected=${(expectedProbability * 100).toInt()}% | " +
+    val v = if (votes.size > 1) " | votes " + votes.joinToString(" ") { "${it.modelId}:${it.topChar}/${it.verdict.name.first()}" } else ""
+    return "ML: $debugReason$v | $c | expected=${(expectedProbability * 100).toInt()}% | " +
         "strokes=$strokeCount turns=$sharpTurns multi=$multipleCharacters | ${latencyMs}ms"
 }
 

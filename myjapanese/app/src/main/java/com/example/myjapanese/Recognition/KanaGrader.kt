@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 /** Output classes of the model (index -> character) plus lookups. */
 class KanaLabelSet(val chars: List<String>) {
     private val index: Map<String, Int> = chars.withIndex().associate { it.value to it.index }
-    val kanaIndices: List<Int> = chars.indices.filter { chars[it].codePointAt(0) in 0x3040..0x30FF }
+    val kanaIndices: List<Int> = chars.indices.filter { chars[it].isNotEmpty() && chars[it].codePointAt(0) in 0x3040..0x30FF }
     fun indexOf(c: String): Int? = index[c]
 }
 
@@ -18,8 +18,16 @@ class KanaLabelSet(val chars: List<String>) {
  * Turns model probabilities + the shape of the ink into ACCEPT / RETRY / WRONG, and into the two scores
  * the screens need. All thresholds were tuned on thousands of simulated handwriting samples (see the report).
  */
+/** Per-model decision thresholds. Every model has its own confidence distribution, so each gets its own set. */
+data class KanaThresholds(
+    val acceptP: Float = 0.50f,
+    val multiAcceptP: Float = 0.85f,
+    val unreadableP: Float = 0.30f,
+    val nearMissP: Float = 0.20f
+)
+
 object KanaGrader {
-    // Minimum probability on the expected character (when it is also the top guess).
+    // Defaults for the bundled model. Minimum probability on the expected character (when it is also the top guess).
     const val ACCEPT_P = 0.50f
     // Stricter when the ink looks like it may be more than one character.
     const val MULTI_ACCEPT_P = 0.85f
@@ -43,10 +51,20 @@ object KanaGrader {
         return FloatArray(logits.size) { (e[it] / s).toFloat() }
     }
 
-    fun expectedProbability(p: FloatArray, expected: String, labels: KanaLabelSet): Float {
+    /** The expected character plus every form that looks the same on paper (built-in pairs + this model's own list). */
+    fun acceptableForms(expected: String, extra: Map<String, List<String>> = emptyMap()): Set<String> =
+        buildSet {
+            add(expected)
+            EQUIVALENT[expected]?.let { add(it) }
+            extra[expected]?.let { addAll(it) }
+        }
+
+    fun expectedProbability(
+        p: FloatArray, expected: String, labels: KanaLabelSet,
+        extra: Map<String, List<String>> = emptyMap()
+    ): Float {
         var s = 0f
-        labels.indexOf(expected)?.let { s += p[it] }
-        EQUIVALENT[expected]?.let { eq -> labels.indexOf(eq)?.let { s += p[it] } }
+        for (form in acceptableForms(expected, extra)) labels.indexOf(form)?.let { s += p[it] }
         return s
     }
 
@@ -84,26 +102,31 @@ object KanaGrader {
         mask: InkMask,
         strokeCount: Int,
         sharpTurns: Int,
-        latencyMs: Long
+        latencyMs: Long,
+        th: KanaThresholds = KanaThresholds(),
+        extraEquivalents: Map<String, List<String>> = emptyMap()
     ): KanaRecognitionResult {
         // Rank kana only, so a stray kanji guess never beats a plausible kana.
         val ranked = labels.kanaIndices.sortedByDescending { p[it] }
         val candidates = ranked.take(5).map { KanaCandidate(labels.chars[it], p[it]) }
         val top = candidates.first()
-        val pe = expectedProbability(p, expected, labels)
-        val topOk = top.char == expected || top.char == EQUIVALENT[expected]
+        val forms = acceptableForms(expected, extraEquivalents)
+        val pe = expectedProbability(p, expected, labels, extraEquivalents)
+        val topOk = top.char in forms
         val multi = looksLikeMultipleCharacters(mask)
-        val need = if (multi) MULTI_ACCEPT_P else ACCEPT_P
+        val need = if (multi) th.multiAcceptP else th.acceptP
 
+        val nearMiss = !(topOk && pe >= need) && !multi && (topOk || pe >= th.nearMissP)
         val (verdict, why) = when {
             topOk && pe >= need -> KanaVerdict.ACCEPT to "top=${top.char} pe=${"%.2f".format(pe)} >= $need"
             multi -> KanaVerdict.RETRY to "looks like several characters"
-            topOk || pe >= NEAR_MISS_P -> KanaVerdict.RETRY to "close but unsure (pe=${"%.2f".format(pe)})"
-            top.probability < UNREADABLE_P1 -> KanaVerdict.RETRY to "unreadable (top p=${"%.2f".format(top.probability)})"
+            topOk || pe >= th.nearMissP -> KanaVerdict.RETRY to "close but unsure (pe=${"%.2f".format(pe)})"
+            top.probability < th.unreadableP -> KanaVerdict.RETRY to "unreadable (top p=${"%.2f".format(top.probability)})"
             else -> KanaVerdict.WRONG to "reads as ${top.char} (${"%.2f".format(top.probability)})"
         }
         return KanaRecognitionResult(
-            verdict, expected, pe, top.probability, candidates, multi, sharpTurns, strokeCount, latencyMs, why
+            verdict, expected, pe, top.probability, candidates, multi, sharpTurns, strokeCount, latencyMs, why,
+            nearMiss = nearMiss && verdict == KanaVerdict.RETRY
         )
     }
 

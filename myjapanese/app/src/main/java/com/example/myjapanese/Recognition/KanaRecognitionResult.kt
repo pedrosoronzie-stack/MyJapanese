@@ -12,6 +12,15 @@ enum class KanaVerdict {
     WRONG
 }
 
+/** What one model concluded when several models vote. */
+data class KanaModelVote(
+    val modelId: String,
+    val verdict: KanaVerdict,
+    val topChar: String,
+    val topProbability: Float,
+    val expectedProbability: Float
+)
+
 data class KanaCandidate(val char: String, val probability: Float)
 
 data class KanaRecognitionResult(
@@ -27,7 +36,11 @@ data class KanaRecognitionResult(
     val sharpTurns: Int,
     val strokeCount: Int,
     val latencyMs: Long,
-    val debugReason: String
+    val debugReason: String,
+    /** One entry per model that ran (a single entry when only one model is installed). */
+    val votes: List<KanaModelVote> = emptyList(),
+    /** RETRY because the model was close but unsure (not a scribble / several characters). Worth a second opinion. */
+    val nearMiss: Boolean = false
 ) {
     val topChar: String get() = candidates.firstOrNull()?.char ?: ""
 }

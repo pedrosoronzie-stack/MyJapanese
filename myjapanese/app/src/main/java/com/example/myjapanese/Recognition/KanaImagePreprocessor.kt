@@ -88,9 +88,9 @@ object KanaImagePreprocessor {
         return InkMask(cw, ch, out)
     }
 
-    /** Model input: 128*128 floats, row-major, 0 = ink, 255 = paper. */
-    fun toModelInput(mask: InkMask): FloatArray {
-        val side = (max(mask.width, mask.height) * PAD_FACTOR).toInt() + 2
+    /** Model input: size*size floats (default 128), row-major, 0 = ink, 255 = paper. */
+    fun toModelInput(mask: InkMask, size: Int = MODEL_SIZE, padFactor: Float = PAD_FACTOR): FloatArray {
+        val side = (max(mask.width, mask.height) * padFactor).toInt() + 2
         val ox = (side - mask.width) / 2
         val oy = (side - mask.height) / 2
 
@@ -111,19 +111,41 @@ object KanaImagePreprocessor {
             return sat[d * sw + b] - sat[c * sw + b] - sat[d * sw + a] + sat[c * sw + a]
         }
 
-        val out = FloatArray(MODEL_SIZE * MODEL_SIZE)
-        val ratio = side.toFloat() / MODEL_SIZE
-        for (j in 0 until MODEL_SIZE) {
+        val out = FloatArray(size * size)
+        val ratio = side.toFloat() / size
+        for (j in 0 until size) {
             val sy0 = floor(j * ratio).toInt()
             val sy1 = max(sy0 + 1, ceil((j + 1) * ratio).toInt())
-            for (i in 0 until MODEL_SIZE) {
+            for (i in 0 until size) {
                 val sx0 = floor(i * ratio).toInt()
                 val sx1 = max(sx0 + 1, ceil((i + 1) * ratio).toInt())
                 val area = (sx1 - sx0) * (sy1 - sy0)
                 val ink = inkIn(sx0 - ox, sy0 - oy, sx1 - ox, sy1 - oy)
-                out[j * MODEL_SIZE + i] = 255f * (1f - ink.toFloat() / area)
+                out[j * size + i] = 255f * (1f - ink.toFloat() / area)
             }
         }
         return out
     }
+}
+
+/** How a model wants its pixels. All start from "0 = ink, 255 = paper". */
+enum class KanaInputMode {
+    /** 0..255, dark ink on white (the bundled model). */
+    RAW_255,
+    /** 0..1, dark ink on white. */
+    UNIT,
+    /** 0..1, white ink on black (MNIST style). */
+    UNIT_INVERTED
+}
+
+object KanaInputConverter {
+    fun convert(pixels255: FloatArray, mode: KanaInputMode, mean: Float = 0f, std: Float = 1f): FloatArray =
+        FloatArray(pixels255.size) {
+            val v = when (mode) {
+                KanaInputMode.RAW_255 -> pixels255[it]
+                KanaInputMode.UNIT -> pixels255[it] / 255f
+                KanaInputMode.UNIT_INVERTED -> 1f - pixels255[it] / 255f
+            }
+            (v - mean) / std
+        }
 }
