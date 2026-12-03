@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the user's Gemini API key (stored in the settings file) out of Auto Backup. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="myjapanese_settings.xml" />
+</full-backup-content>
