@@ -1,0 +1,104 @@
+{
+  "strategy": "cascade",
+  "_comment": "Cascade: the first model judges; only a confused answer goes to the next model for verification. Set strategy to \"vote\" for majority voting instead. A missing or broken model is skipped.",
+  "models": [
+    {
+      "id": "lt8",
+      "model": "models/kana_handwriting.fp16.onnx",
+      "labels": "models/kana_labels.json",
+      "labelsFormat": "lt8",
+      "inputSize": 128,
+      "inputMode": "RAW_255",
+      "output": "logits",
+      "acceptP": 0.5,
+      "multiAcceptP": 0.85,
+      "unreadableP": 0.3,
+      "nearMissP": 0.2,
+      "enabled": true
+    },
+    {
+      "id": "kanjidnn_v3",
+      "model": "models/kanjidnn_v3.onnx",
+      "labels": "models/kanjidnn_v3_classes.json",
+      "labelsFormat": "list",
+      "inputSize": 64,
+      "inputMode": "UNIT_INVERTED",
+      "padFactor": 1.2,
+      "output": "logits",
+      "acceptP": 0.5,
+      "multiAcceptP": 0.85,
+      "unreadableP": 0.3,
+      "nearMissP": 0.2,
+      "equivalents": {
+        "あ": [
+          "ぁ"
+        ],
+        "い": [
+          "ぃ"
+        ],
+        "う": [
+          "ぅ"
+        ],
+        "え": [
+          "ぇ"
+        ],
+        "お": [
+          "ぉ"
+        ],
+        "か": [
+          "ゕ"
+        ],
+        "つ": [
+          "っ"
+        ],
+        "や": [
+          "ゃ"
+        ],
+        "ゆ": [
+          "ゅ"
+        ],
+        "よ": [
+          "ょ"
+        ],
+        "わ": [
+          "ゎ"
+        ],
+        "ア": [
+          "ァ"
+        ],
+        "イ": [
+          "ィ"
+        ],
+        "ウ": [
+          "ゥ"
+        ],
+        "エ": [
+          "ェ"
+        ],
+        "オ": [
+          "ォ"
+        ],
+        "カ": [
+          "ヵ"
+        ],
+        "ツ": [
+          "ッ"
+        ],
+        "ヤ": [
+          "ャ"
+        ],
+        "ユ": [
+          "ュ"
+        ],
+        "ヨ": [
+          "ョ"
+        ],
+        "ワ": [
+          "ヮ"
+        ]
+      },
+      "enabled": true,
+      "_note": "Verifier. Apache-2.0. Only runs when lt8 is confused."
+    }
+  ]
+}
